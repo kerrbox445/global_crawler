@@ -1,0 +1,93 @@
+from telegram import Update, Bot
+from telegram.ext import Updater, CommandHandler, MessageHandler, Filters, Updater, CommandHandler, CallbackContext
+from modules.constants import BOT_API_KEY, root_users
+from modules.database_handler import record_event
+from modules.utils import logger
+from datetime import datetime
+from modules.s3_data_sync import s3_sync
+
+
+def start(update: Update, context: CallbackContext) -> None:
+    update.message.reply_text('Hello! I am your bot.')
+
+
+def handle_text(update: Update, context: CallbackContext) -> None:
+    if update.message.from_user.is_bot:
+        return
+    text = update.message.text
+    if text.startswith('/'):
+        text = ' '.join(text.split(' ')[1:])
+    chat_id = update.message.chat_id
+    user_id = update.message.from_user.id
+    event_type = "text_message"
+    event_handle = update.message.from_user.username
+    event_details = f"text, {text}"
+    record_event(chat_id, user_id, event_type, event_details, event_handle)
+    logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
+
+
+def handle_join(update: Update, context: CallbackContext) -> None:
+    for member in update.message.new_chat_members:
+        chat_id = update.message.chat_id
+        user_id = member.id
+        event_type = "user_join"
+        event_details = f'join_date, {datetime.now()}'
+        event_handle = update.message.from_user.username
+
+        record_event(chat_id, user_id, event_type, event_details, event_handle)
+        logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
+
+
+def handle_leave_or_kick(update: Update, context: CallbackContext) -> None:
+    left_member = update.message.left_chat_member
+    initiator = update.message.from_user
+    chat_id = update.message.chat_id
+    user_id = left_member.id
+    if left_member:
+        if left_member.id == initiator.id:
+            event_type = "user_leave"
+            event_details = f'left_date, {datetime.now()}'
+            event_handle = update.message.from_user.username
+            record_event(chat_id, user_id, event_type, event_details, event_handle)
+            logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
+        else:
+            event_type = "user_kick"
+            event_handle = update.message.from_user.username
+            event_details = f'kicked_by, {initiator.full_name}'
+            record_event(chat_id, user_id, event_type, event_details, event_handle)
+            logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
+
+
+def test_handle(update, _):
+    if update.message.from_user.id in root_users:
+        s3_sync()
+        update.message.reply_text('ran!')
+
+
+def start_sync_job():
+    job_queue = Updater.job_queue
+    job_queue.run_repeating(s3_sync, interval=21600, first=0, context=Updater.bot)
+
+
+def main():
+    # Create the Updater and pass it your bot's token.
+    updater = Updater(BOT_API_KEY, use_context=True)
+
+    # Get the dispatcher to register handlers
+    dp = updater.dispatcher
+
+    # Register handlers
+    dp.add_handler(CommandHandler("start", start))
+    # dp.add_handler(MessageHandler(Filters.all, test_handle))
+    dp.add_handler(MessageHandler(Filters.status_update.left_chat_member, handle_leave_or_kick))
+    dp.add_handler(MessageHandler(Filters.text & ~Filters.command, handle_text))
+    dp.add_handler(MessageHandler(Filters.status_update.new_chat_members, handle_join))
+    start_sync_job()
+    # Start the Bot
+    updater.start_polling()
+
+    updater.idle()
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,12 @@
+/modules/constants.py
+/data/database.db
+/data/log.txt
+.idea/discord.xml
+.idea/global_crawler.iml
+.idea/inspectionProfiles/profiles_settings.xml
+.idea/inspectionProfiles/Project_Default.xml
+.idea/misc.xml
+.idea/modules.xml
+.idea/vcs.xml
+modules/__pycache__/database_handler.cpython-310.pyc
+modules/__pycache__/utils.cpython-310.pyc
