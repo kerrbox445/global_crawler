@@ -32,7 +32,7 @@ def events_table_to_json():
     conn.close()
 
 
-def s3_sync():
+def s3_sync(context=None):
     today = datetime.now().strftime('%Y-%m-%d')
     TABLE_NAME = "events_table"
     bucket_name = 'bigdata-datalake-dw'
