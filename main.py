@@ -64,12 +64,6 @@ def test_handle(update, _):
         update.message.reply_text('ran!')
 
 
-def start_sync_job(Updater):
-    job_queue = Updater.job_queue
-    job_queue.run_repeating(s3_sync, interval=21600, first=0, context=Updater, id='s3_sync')
-    logger.info(f'Sync Job Ran')
-
-
 def main():
     # Create the Updater and pass it your bot's token.
     updater = Updater(BOT_API_KEY, use_context=True)
@@ -84,7 +78,9 @@ def main():
     dp.add_handler(MessageHandler(Filters.text & ~Filters.command, handle_text))
     dp.add_handler(MessageHandler(Filters.status_update.new_chat_members, handle_join))
 
-    start_sync_job(updater)
+    job_queue = updater.job_queue
+    job_queue.run_repeating(callback=s3_sync, interval=21600, first=10)
+
     # Start the Bot
     updater.start_polling()
 
