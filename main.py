@@ -60,10 +60,15 @@ def handle_leave_or_kick(update: Update, context: CallbackContext) -> None:
 
 def test_handle(update, _):
     if update.message.from_user.id in root_users:
+        update.message.reply_text('Test ran!')
+
+
+def s3_sync_command(update, _):
+    if update.message.from_user.id in root_users:
         s3_sync()
-        update.message.reply_text('ran!')
+        update.message.reply_text('Sync Ran!')
 
-
+    
 def main():
     # Create the Updater and pass it your bot's token.
     updater = Updater(BOT_API_KEY, use_context=True)
@@ -73,6 +78,9 @@ def main():
 
     # Register handlers
     dp.add_handler(CommandHandler("start", start))
+    dp.add_handler(CommandHandler("sync", s3_sync_command))
+    dp.add_handler(CommandHandler("test", test_handle))
+
     # dp.add_handler(MessageHandler(Filters.all, test_handle))
     dp.add_handler(MessageHandler(Filters.status_update.left_chat_member, handle_leave_or_kick))
     dp.add_handler(MessageHandler(Filters.text & ~Filters.command, handle_text))
