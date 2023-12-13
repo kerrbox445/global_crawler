@@ -64,9 +64,10 @@ def test_handle(update, _):
         update.message.reply_text('ran!')
 
 
-def start_sync_job():
+def start_sync_job(Updater):
     job_queue = Updater.job_queue
-    job_queue.run_repeating(s3_sync, interval=21600, first=0, context=Updater.bot)
+    job_queue.run_repeating(s3_sync, interval=21600, first=0, context=Updater)
+    logger.info(f'Sync Job Ran')
 
 
 def main():
@@ -82,7 +83,8 @@ def main():
     dp.add_handler(MessageHandler(Filters.status_update.left_chat_member, handle_leave_or_kick))
     dp.add_handler(MessageHandler(Filters.text & ~Filters.command, handle_text))
     dp.add_handler(MessageHandler(Filters.status_update.new_chat_members, handle_join))
-    start_sync_job()
+
+    start_sync_job(updater)
     # Start the Bot
     updater.start_polling()
 
