@@ -68,7 +68,7 @@ def s3_sync_command(update, _):
         s3_sync()
         update.message.reply_text('Sync Ran!')
 
-    
+
 def main():
     # Create the Updater and pass it your bot's token.
     updater = Updater(BOT_API_KEY, use_context=True)
