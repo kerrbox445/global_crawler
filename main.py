@@ -12,8 +12,23 @@ def start(update: Update, context: CallbackContext) -> None:
 
 
 def handle_text(update: Update, context: CallbackContext) -> None:
-    if update.message.from_user.is_bot:
-        return
+    try:
+        if update.message.from_user.is_bot:
+            return
+    except AttributeError:
+        if update.message.reply_to_message:
+            replied_message = update.message.reply_to_message
+            replied_text = replied_message.text
+            replied_user_id = replied_message.from_user.id
+            replied_username = replied_message.from_user.username
+            chat_id = update.message.chat_id
+            event_type = "text_message_reply"
+            event_details = f"text, {replied_text}"
+            event_handle = replied_username
+            record_event(chat_id, replied_user_id, event_type, event_details, event_handle)
+            logger.info(f"{event_type}, {chat_id}, {replied_user_id}, {event_details}, {event_handle}")
+            return
+
     text = update.message.text
     if text.startswith('/'):
         text = ' '.join(text.split(' ')[1:])
@@ -28,11 +43,18 @@ def handle_text(update: Update, context: CallbackContext) -> None:
 
 def handle_join(update: Update, context: CallbackContext) -> None:
     for member in update.message.new_chat_members:
+
         chat_id = update.message.chat_id
         user_id = member.id
-        event_type = "user_join"
-        event_details = f'join_date, {datetime.now()}'
-        event_handle = update.message.from_user.username
+        from_id = update.message.from_user.id
+        if from_id != user_id:
+            event_type = "user_added"
+            event_details = f'added_by, {from_id}, join_date, {datetime.now()}'
+        else:
+            event_type = "user_join"
+            event_details = f'join_date, {datetime.now()}'
+
+        event_handle = update.message.chat.username
 
         record_event(chat_id, user_id, event_type, event_details, event_handle)
         logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
@@ -65,7 +87,7 @@ def test_handle(update, _):
 
 def s3_sync_command(update, _):
     if update.message.from_user.id in root_users:
-        s3_sync()
+        # s3_sync()
         update.message.reply_text('Sync Ran!')
 
 
@@ -87,12 +109,12 @@ def main():
     dp.add_handler(CommandHandler("test", test_handle))
 
     # dp.add_handler(MessageHandler(Filters.all, test_handle))
-    dp.add_handler(MessageHandler(Filters.status_update.left_chat_member, handle_leave_or_kick))
     dp.add_handler(MessageHandler(Filters.text & ~Filters.command, handle_text))
+    dp.add_handler(MessageHandler(Filters.status_update.left_chat_member, handle_leave_or_kick))
     dp.add_handler(MessageHandler(Filters.status_update.new_chat_members, handle_join))
     dp.add_error_handler(error_handler)
-    job_queue = updater.job_queue
-    job_queue.run_repeating(callback=s3_sync, interval=21600, first=10)
+    # job_queue = updater.job_queue
+    # job_queue.run_repeating(callback=s3_sync, interval=21600, first=10)
 
     # Start the Bot
     updater.start_polling()
