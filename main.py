@@ -60,7 +60,7 @@ def handle_leave_or_kick(update: Update, context: CallbackContext) -> None:
 
 def test_handle(update, _):
     if update.message.from_user.id in root_users:
-        update.message.reply_text('Test ran:\n\n<b>Version: 0.2</b>', parse_mode='HTML')
+        update.message.reply_text('Test ran:\n\n<b>Version: 0.31</b>', parse_mode='HTML')
 
 
 def s3_sync_command(update, _):
