@@ -60,13 +60,18 @@ def handle_leave_or_kick(update: Update, context: CallbackContext) -> None:
 
 def test_handle(update, _):
     if update.message.from_user.id in root_users:
-        update.message.reply_text('Test ran:\n\n<b>Version: 0.1</b>', parse_mode='HTML')
+        update.message.reply_text('Test ran:\n\n<b>Version: 0.2</b>', parse_mode='HTML')
 
 
 def s3_sync_command(update, _):
     if update.message.from_user.id in root_users:
         s3_sync()
         update.message.reply_text('Sync Ran!')
+
+
+def error_handler(update, context):
+    logger.error(f"Update message caused an error: {update}", exc_info=context.error)
+
 
 
 def main():
@@ -85,7 +90,7 @@ def main():
     dp.add_handler(MessageHandler(Filters.status_update.left_chat_member, handle_leave_or_kick))
     dp.add_handler(MessageHandler(Filters.text & ~Filters.command, handle_text))
     dp.add_handler(MessageHandler(Filters.status_update.new_chat_members, handle_join))
-
+    dp.add_error_handler(error_handler)
     job_queue = updater.job_queue
     job_queue.run_repeating(callback=s3_sync, interval=21600, first=10)
 
