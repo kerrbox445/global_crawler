@@ -66,7 +66,7 @@ def test_handle(update, _):
 
 def start_sync_job(Updater):
     job_queue = Updater.job_queue
-    job_queue.run_repeating(s3_sync, interval=21600, first=0, context=Updater)
+    job_queue.run_repeating(s3_sync, interval=21600, first=0, context=Updater, id='s3_sync')
     logger.info(f'Sync Job Ran')
 
 
