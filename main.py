@@ -163,7 +163,7 @@ def main() -> None:
 
     # set a sync job every 6 hours
     job_queue = application.job_queue
-    job_queue.job_queue.run_repeating(s3_sync, interval=21600, first=0)
+    job_queue.run_repeating(s3_sync, interval=21600, first=0)
 
 
     # Run the bot until the user presses Ctrl-C
