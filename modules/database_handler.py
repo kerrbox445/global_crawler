@@ -4,7 +4,11 @@ from modules.constants import root_path
 from datetime import datetime
 import json
 from modules.utils import logger
+import asyncio
 
+
+# Create a mutex (lock) to synchronize access to the database
+db_mutex = asyncio.Lock()
 
 def create_tables():
     db_name = os.path.join(root_path, 'data', 'database.db')
@@ -26,16 +30,18 @@ def create_tables():
     conn.close()
 
 
-def record_event(group_id, user_id, event_type, event_details, event_handle):
+async def record_event(group_id, user_id, event_type, event_details, event_handle):
     db_name = os.path.join(root_path, 'data', 'database.db')
-    conn = sqlite3.connect(db_name)
-    cursor = conn.cursor()
-    cursor.execute('''
-        INSERT INTO events_table (group_id, user_id, event_type, event_details, event_handle, timestamp)
-        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    ''', (group_id, user_id, event_type, event_details, event_handle))
-    conn.commit()
-    conn.close()
+
+    async with db_mutex:
+        conn = sqlite3.connect(db_name)
+        cursor = conn.cursor()
+        cursor.execute('''
+            INSERT INTO events_table (group_id, user_id, event_type, event_details, event_handle, timestamp)
+            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ''', (group_id, user_id, event_type, event_details, event_handle))
+        conn.commit()
+        conn.close()
 
 
 def get_events():

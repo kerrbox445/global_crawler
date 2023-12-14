@@ -1,126 +1,174 @@
-from telegram import Update, Bot
-from telegram.ext import Updater, CommandHandler, MessageHandler, Filters, Updater, CommandHandler, CallbackContext
-from modules.constants import BOT_API_KEY, root_users
-from modules.database_handler import record_event
-from modules.utils import logger
-from datetime import datetime
 from modules.s3_data_sync import s3_sync
+from modules.constants import root_path, BOT_API_KEY, root_users
+from datetime import datetime
+from typing import Optional, Tuple
+from modules.database_handler import record_event
+from telegram import Chat, ChatMember, ChatMemberUpdated, Update
+# from telegram.constants import ParseMode
+from modules.utils import logger
+from telegram.ext import (
+    Application,
+    ChatMemberHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters
+)
 
 
-def start(update: Update, context: CallbackContext) -> None:
-    update.message.reply_text('Hello! I am your bot.')
+def extract_status_change(chat_member_update: ChatMemberUpdated) -> Optional[Tuple[bool, bool]]:
+    """Takes a ChatMemberUpdated instance and extracts whether the 'old_chat_member' was a member
+    of the chat and whether the 'new_chat_member' is a member of the chat. Returns None, if
+    the status didn't change.
+    """
+    status_change = chat_member_update.difference().get("status")
+    old_is_member, new_is_member = chat_member_update.difference().get("is_member", (None, None))
+
+    if status_change is None:
+        return None
+
+    old_status, new_status = status_change
+    was_member = old_status in [
+        ChatMember.MEMBER,
+        ChatMember.OWNER,
+        ChatMember.ADMINISTRATOR,
+    ] or (old_status == ChatMember.RESTRICTED and old_is_member is True)
+    is_member = new_status in [
+        ChatMember.MEMBER,
+        ChatMember.OWNER,
+        ChatMember.ADMINISTRATOR,
+    ] or (new_status == ChatMember.RESTRICTED and new_is_member is True)
+
+    return was_member, is_member
+
+# update track_chats() to record the chat_id, user_id, event_type, event_details, event_handle
 
 
-def handle_text(update: Update, context: CallbackContext) -> None:
-    try:
-        if update.message.from_user.is_bot:
-            return
-    except AttributeError:
-        if update.message.reply_to_message:
-            replied_message = update.message.reply_to_message
-            replied_text = replied_message.text
-            replied_user_id = replied_message.from_user.id
-            replied_username = replied_message.from_user.username
-            chat_id = update.message.chat_id
-            event_type = "text_message_reply"
-            event_details = f"text, {replied_text}"
-            event_handle = replied_username
-            record_event(chat_id, replied_user_id, event_type, event_details, event_handle)
-            logger.info(f"{event_type}, {chat_id}, {replied_user_id}, {event_details}, {event_handle}")
-            return
+async def track_chats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Tracks the chats the bot is in."""
+    result = extract_status_change(update.my_chat_member)
+    if result is None:
+        return
+    was_member, is_member = result
 
-    text = update.message.text
-    if text.startswith('/'):
-        text = ' '.join(text.split(' ')[1:])
-    chat_id = update.message.chat_id
-    user_id = update.message.from_user.id
-    event_type = "text_message"
-    event_handle = update.message.from_user.username
-    event_details = f"text, {text}"
-    record_event(chat_id, user_id, event_type, event_details, event_handle)
-    logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
+    # Let's check who is responsible for the change
+    cause_name = update.effective_user.full_name
+
+    # Handle chat types differently:
+    chat = update.effective_chat
+
+    if chat.type in [Chat.GROUP, Chat.SUPERGROUP]:
+        if not was_member and is_member:
+            logger.info("%s added the bot to the group %s", cause_name, chat.title)
+            await record_event(chat.id, update.effective_user.id, "user_added_bot", f'added_by, {cause_name}, join_date, {datetime.now()}', chat.title)
+            context.bot_data.setdefault("group_ids", set()).add(chat.id)
+        elif was_member and not is_member:
+            logger.info("%s removed the bot from the group %s", cause_name, chat.title)
+            await record_event(chat.id, update.effective_user.id, "user_removed_bot", f'removed_by, {cause_name}, left_date, {datetime.now()}', chat.title)
+            context.bot_data.setdefault("group_ids", set()).discard(chat.id)
 
 
-def handle_join(update: Update, context: CallbackContext) -> None:
-    for member in update.message.new_chat_members:
+async def new_chat_members(update: Update, _) -> None:
+    """Handles new chat members (including bans)."""
+    result = extract_status_change(update.chat_member)
+    if result is None:
+        return
 
-        chat_id = update.message.chat_id
-        user_id = member.id
-        from_id = update.message.from_user.id
-        if from_id != user_id:
-            event_type = "user_added"
-            event_details = f'added_by, {from_id}, join_date, {datetime.now()}'
-        else:
-            event_type = "user_join"
-            event_details = f'join_date, {datetime.now()}'
+    was_member, is_member = result
 
-        event_handle = update.message.chat.username
+    member_name = update.chat_member.new_chat_member.user.full_name
+    is_banned = update.chat_member.new_chat_member.status == "kicked"
 
-        record_event(chat_id, user_id, event_type, event_details, event_handle)
+    if not was_member and is_member and not is_banned:
+        # user joined
+        await record_event(update.effective_chat.id, update.effective_user.id, "user_joined", f'join_date, {datetime.now()}', update.effective_chat.title)
+        logger.info("%s joined the chat %s", member_name, update.effective_chat.title)
+    elif was_member and not is_member and is_banned:
+        # User was banned
+        await record_event(update.effective_chat.id, update.effective_user.id, "user_banned", f'ban_date, {datetime.now()}', update.effective_chat.title)
+        logger.info("%s was banned in the chat %s", member_name, update.effective_chat.title)
+    elif was_member and not is_member and not is_banned:
+        # user left
+        await record_event(update.effective_chat.id, update.effective_user.id, "user_left", f'left_date, {datetime.now()}', update.effective_chat.title)
+        logger.info("%s left the chat %s", member_name, update.effective_chat.title)
+
+
+async def handle_text_message(update: Update, _) -> None:
+    """Handle text messages."""
+    user_name = update.effective_user.full_name
+    message_text = update.message.text
+    logger.info("Received message from %s: %s", user_name, message_text)
+
+    await record_event(update.effective_chat.id, update.effective_user.id, "text_message", f'text, {message_text}', update.effective_user.username)
+    # handle message edits
+    if update.edited_message:
+        chat_id = update.edited_message.chat.id
+        user_id = update.edited_message.from_user.id
+        event_type = "message_edit"
+        old_message = update.edited_message.reply_to_message.text
+        new_message = update.edited_message.text
+        event_handle = update.edited_message.from_user.username
+        event_details = f"message_edit, old_message, {old_message}, new_message, {new_message}"
+        await record_event(chat_id, user_id, event_type, event_details, event_handle)
         logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
+        return
 
 
-def handle_leave_or_kick(update: Update, context: CallbackContext) -> None:
-    left_member = update.message.left_chat_member
-    initiator = update.message.from_user
-    chat_id = update.message.chat_id
-    user_id = left_member.id
-    if left_member:
-        if left_member.id == initiator.id:
-            event_type = "user_leave"
-            event_details = f'left_date, {datetime.now()}'
-            event_handle = update.message.from_user.username
-            record_event(chat_id, user_id, event_type, event_details, event_handle)
-            logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
-        else:
-            event_type = "user_kick"
-            event_handle = update.message.from_user.username
-            event_details = f'kicked_by, {initiator.full_name}'
-            record_event(chat_id, user_id, event_type, event_details, event_handle)
-            logger.info(f"{event_type}, {chat_id}, {user_id}, {event_details}, {event_handle}")
+async def sync_command(update: Update, _) -> None:
+    """Handle the /sync command."""
+    if update.message.chat.type == Chat.GROUP and update.message.from_user.id in root_users:
+
+        user_name = update.effective_user.full_name
+        logger.info("%s initiated a sync operation", user_name)
+
+        # Send a response message
+        await update.message.reply_text("Synchronization process started!")
 
 
-def test_handle(update, _):
-    if update.message.from_user.id in root_users:
-        update.message.reply_text('Test ran:\n\n<b>Version: 0.31</b>', parse_mode='HTML')
-
-
-def s3_sync_command(update, _):
-    if update.message.from_user.id in root_users:
-        # s3_sync()
-        update.message.reply_text('Sync Ran!')
+async def v_command(update: Update, _) -> None:
+    """Handle the /version command."""
+    if update.message.chat.type != Chat.GROUP and update.message.from_user.id in root_users:
+        user_name = update.effective_user.full_name
+        logger.info("%s initiated a version check", user_name)
+        version = "0.4"
+        # Send a response message
+        await update.message.reply_text(f"Version: {version}")
 
 
 def error_handler(update, context):
-    logger.error(f"Update message caused an error: {update}", exc_info=context.error)
+    """Log Errors caused by Updates."""
+    logger.warning('Update "%s" caused error "%s"', update, context.error)
 
 
+def main() -> None:
+    """Start the bot."""
+    # Create the Application and pass it your bot's token.
+    application = Application.builder().token(BOT_API_KEY).build()
 
-def main():
-    # Create the Updater and pass it your bot's token.
-    updater = Updater(BOT_API_KEY, use_context=True)
+    # Keep track of which chats the bot is in
+    application.add_handler(ChatMemberHandler(track_chats, ChatMemberHandler.MY_CHAT_MEMBER))
 
-    # Get the dispatcher to register handlers
-    dp = updater.dispatcher
+    # Handle members joining/leaving chats.
+    application.add_handler(ChatMemberHandler(new_chat_members,
+                                              ChatMemberHandler.CHAT_MEMBER & ChatMemberHandler.ANY_CHAT_MEMBER & ~ChatMemberHandler.MY_CHAT_MEMBER))
 
-    # Register handlers
-    dp.add_handler(CommandHandler("start", start))
-    dp.add_handler(CommandHandler("sync", s3_sync_command))
-    dp.add_handler(CommandHandler("test", test_handle))
+    # Handle normal messages
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
 
-    # dp.add_handler(MessageHandler(Filters.all, test_handle))
-    dp.add_handler(MessageHandler(Filters.text & ~Filters.command, handle_text))
-    dp.add_handler(MessageHandler(Filters.status_update.left_chat_member, handle_leave_or_kick))
-    dp.add_handler(MessageHandler(Filters.status_update.new_chat_members, handle_join))
-    dp.add_error_handler(error_handler)
-    # job_queue = updater.job_queue
-    # job_queue.run_repeating(callback=s3_sync, interval=21600, first=10)
+    # Handle errors
+    application.add_error_handler(error_handler)
 
-    # Start the Bot
-    updater.start_polling()
+    application.add_handler(CommandHandler("sync", sync_command))
+    application.add_handler(CommandHandler("version", v_command))
 
-    updater.idle()
+    # set a sync job every 6 hours
+    application.job_queue.run_repeating(s3_sync, interval=21600, first=0)
+
+    # Run the bot until the user presses Ctrl-C
+    # We pass 'allowed_updates' handle *all* updates including `chat_member` updates
+    # To reset this, simply pass `allowed_updates=[]`
+    application.run_polling(allowed_updates=Update.ALL_TYPES)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
