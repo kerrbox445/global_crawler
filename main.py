@@ -1,5 +1,5 @@
 from modules.s3_data_sync import s3_sync
-from modules.constants import root_path, BOT_API_KEY, root_users
+from modules.constants import root_path, BOT_API_KEY, root_users, bot, LISTEN_GROUP
 from datetime import datetime
 from typing import Optional, Tuple
 from modules.database_handler import record_event
@@ -138,6 +138,8 @@ async def v_command(update: Update, _) -> None:
 def error_handler(update, context):
     """Log Errors caused by Updates."""
     logger.warning('Update "%s" caused error "%s"', update, context.error)
+    bot.send_message(LISTEN_GROUP, update)
+
 
 
 def main() -> None:
