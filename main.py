@@ -162,7 +162,9 @@ def main() -> None:
     application.add_handler(CommandHandler("version", v_command))
 
     # set a sync job every 6 hours
-    application.job_queue.run_repeating(s3_sync, interval=21600, first=0)
+    job_queue = application.job_queue
+    job_queue.job_queue.run_repeating(s3_sync, interval=21600, first=0)
+
 
     # Run the bot until the user presses Ctrl-C
     # We pass 'allowed_updates' handle *all* updates including `chat_member` updates
