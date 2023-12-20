@@ -116,7 +116,8 @@ async def handle_text_message(update: Update, _) -> None:
 
 async def sync_command(update: Update, _) -> None:
     """Handle the /sync command."""
-    if update.message.chat.type == Chat.GROUP and update.message.from_user.id in root_users:
+
+    if update.message.chat.type in [Chat.GROUP, Chat.SUPERGROUP] and update.message.from_user.id in root_users:
 
         user_name = update.effective_user.full_name
         logger.info("%s initiated a sync operation", user_name)
