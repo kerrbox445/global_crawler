@@ -36,7 +36,7 @@ async def s3_sync(context=None):
     today = datetime.now().strftime('%Y-%m-%d')
     events_table_to_json()
 
-    TABLE_NAME = "events_table"
+    TABLE_NAME = "tg_events_table"
     bucket_name = 'bigdata-datalake-dw'
     s3_key = f"hive/bnb_dw/s3_sync/{TABLE_NAME}/dt={today}"
     s3 = boto3.client('s3')
