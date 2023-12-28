@@ -38,7 +38,7 @@ async def s3_sync(context=None):
 
     TABLE_NAME = "tg_events_table"
     bucket_name = 'bigdata-datalake-dw'
-    s3_key = f"hive/bnb_dw/s3_sync/{TABLE_NAME}/dt={today}"
+    s3_key = f"hive/bnb_dw/s3_sync/{TABLE_NAME}/dt={today}/events_table.json"
     s3 = boto3.client('s3')
 
     # Upload the temporary file to S3
