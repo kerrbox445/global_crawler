@@ -14,3 +14,4 @@ modules/__pycache__/constants.cpython-310.pyc
 modules/__pycache__/s3_data_sync.cpython-310.pyc
 data/s3_sync/events_table_2023-12-13.json
 /test.py
+.env
