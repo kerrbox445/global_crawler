@@ -1,4 +1,3 @@
-# pip install
 import json
 
 import nltk
