@@ -26,6 +26,19 @@ def load_synonyms(file_path):
     return synonyms
 
 
+# Get market ranking
+def get_market_cap_ranking():
+    params = {
+        'vs_currency': 'usd',
+        'order': 'market_cap_desc',
+        'per_page': 250,  # Max 250 per page
+        'page': 1,  # If need more than top 250 tokens, can increase page to find more
+    }
+    r = requests.get('https://api.coingecko.com/api/v3/coins/markets', params=params)
+    result = r.json()
+    return [(i['market_cap_rank'], i['symbol'].upper()) for i in result]
+
+
 def get_synonyms_to_token_map(synonyms, tokens):
     synonyms_to_tokens_map = {t.lower(): t for t in tokens}
     for token, synonym_list in synonyms.items():
@@ -65,5 +78,9 @@ class TokenAnalysis:
 
 if __name__ == '__main__':
     token_analysis = TokenAnalysis('./token_synonyms.json')
-    mentions = token_analysis.get_token_mentions('BTC is doing well recently. Rates for ETH/USDT here is better. Checkout $BNB!')
+    mentions = token_analysis.get_token_mentions(
+        'BTC is doing well recently. Rates for ETH/USDT here is better. Checkout $BNB!')
     print(mentions)
+
+    market_cap_ranking = get_market_cap_ranking()
+    print(market_cap_ranking[:10])
