@@ -1,0 +1,18 @@
+version: 0.0
+os: linux
+files:
+  - source: /
+    destination: /opt/telegram-community-crawler
+hooks:
+  ApplicationStop:
+    - location: deploy/scripts/application_stop.sh
+      timeout: 120
+      runas: root
+  AfterInstall:
+    - location: deploy/scripts/after_install.sh
+      timeout: 300
+      runas: root
+  ApplicationStart:
+    - location: deploy/scripts/application_start.sh
+      timeout: 120
+      runas: root

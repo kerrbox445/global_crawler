@@ -1,0 +1,9 @@
+{
+  "_comment": "Topic -> words that count as a mention. Matching is case-insensitive, $prefixes and a/b pairs are handled.",
+  "bugs": ["bug", "bugs", "crash", "crashes", "broken", "error", "glitch"],
+  "support": ["support", "help", "ticket", "refund", "stuck"],
+  "pricing": ["price", "pricing", "fee", "fees", "expensive", "cheap"],
+  "feature_request": ["feature", "suggestion", "wish", "roadmap"],
+  "security": ["scam", "scammer", "phishing", "hacked", "fake"],
+  "events": ["ama", "giveaway", "contest", "event", "airdrop"]
+}

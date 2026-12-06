@@ -1,0 +1,15 @@
+[Unit]
+Description=Telegram Community Crawler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=crawler
+WorkingDirectory=/opt/telegram-community-crawler
+ExecStart=/opt/telegram-community-crawler/.venv/bin/python main.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
